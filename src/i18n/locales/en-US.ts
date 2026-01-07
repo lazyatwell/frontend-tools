@@ -1,0 +1,46 @@
+export default {
+  common: {
+    home: 'Home',
+    tools: 'Tools',
+    switchTheme: 'Switch theme',
+    lightMode: 'Switch to light mode',
+    darkMode: 'Switch to dark mode',
+    language: 'Language',
+  },
+  home: {
+    title: 'Frontend Tools',
+    subtitle: 'Practical frontend development tools to improve efficiency',
+  },
+  tools: {
+    text2img: {
+      name: 'Text to Image',
+      description: 'Convert text to image',
+      pageTitle: 'Text to Image',
+      pageSubtitle: 'Convert text to image and download',
+      inputLabel: 'Input Text',
+      inputPlaceholder: 'Enter the text to convert...',
+      styleSettings: 'Style Settings',
+      fontSize: 'Font Size',
+      lineHeight: 'Line Height',
+      textColor: 'Text Color',
+      backgroundColor: 'Background Color',
+      padding: 'Padding',
+      imageWidth: 'Image Width',
+      imageHeight: 'Image Height',
+      autoWidth: 'Auto Width',
+      autoHeight: 'Auto Height',
+      generate: 'Generate',
+      download: 'Download',
+      preview: 'Preview',
+      previewPlaceholder: 'Generated image will be displayed here',
+      transparent: 'Transparent',
+    },
+    todo: {
+      name: 'Todo List',
+      description: 'Todo list management tool',
+    },
+  },
+  nav: {
+    siteName: 'MyTools',
+  },
+}

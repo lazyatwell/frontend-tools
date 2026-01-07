@@ -1,0 +1,46 @@
+export default {
+  common: {
+    home: '首页',
+    tools: '工具',
+    switchTheme: '切换主题',
+    lightMode: '切换到浅色模式',
+    darkMode: '切换到暗黑模式',
+    language: '语言',
+  },
+  home: {
+    title: '前端工具集合',
+    subtitle: '实用的前端开发工具，提升开发效率',
+  },
+  tools: {
+    text2img: {
+      name: '文本转图片',
+      description: '将文本转换为图片',
+      pageTitle: '文本转图片',
+      pageSubtitle: '将文本转换为图片并下载',
+      inputLabel: '输入文本',
+      inputPlaceholder: '请输入要转换的文本...',
+      styleSettings: '样式设置',
+      fontSize: '字体大小',
+      lineHeight: '行高',
+      textColor: '文字颜色',
+      backgroundColor: '背景颜色',
+      padding: '内边距',
+      imageWidth: '图片宽度',
+      imageHeight: '图片高度',
+      autoWidth: '自动宽度',
+      autoHeight: '自动高度',
+      generate: '生成图片',
+      download: '下载图片',
+      preview: '预览',
+      previewPlaceholder: '生成的图片将显示在这里',
+      transparent: '透明',
+    },
+    todo: {
+      name: '待办事项',
+      description: '待办事项管理工具',
+    },
+  },
+  nav: {
+    siteName: '工具集',
+  },
+}
