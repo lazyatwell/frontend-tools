@@ -1,0 +1,6 @@
+# pnpm 10+ 要求显式批准依赖的构建脚本
+allowBuilds:
+  '@parcel/watcher': true
+  '@tailwindcss/oxide': true
+  esbuild: true
+  lefthook: true

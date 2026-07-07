@@ -40,7 +40,11 @@
         <router-link v-else :to="route.path" class="tool-card group">
           <div class="card-content">
             <div class="card-icon">
+              <template v-if="route.meta?.icon">
+                <component :is="route.meta.icon" class="h-10 w-10 sm:h-12 sm:w-12" />
+              </template>
               <svg
+                v-else
                 xmlns="http://www.w3.org/2000/svg"
                 class="h-10 w-10 sm:h-12 sm:w-12"
                 fill="none"

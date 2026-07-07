@@ -1,7 +1,7 @@
 // @ts-expect-error vue-router is not typed
 import { createRouter, createWebHistory, type RouteLocationNormalized, type NavigationGuardNext } from 'vue-router'
 import HomeView from '@/views/home/index.vue'
-import { ListTodo, CodeXml } from 'lucide-vue-next'
+import { ListTodo, CodeXml, Braces } from 'lucide-vue-next'
 
 export const routes = [
   {
@@ -19,6 +19,15 @@ export const routes = [
     meta: {
       title: 'MyTools-text2img',
       icon: CodeXml,
+    },
+  },
+  {
+    path: '/json',
+    name: 'json',
+    component: () => import('@/views/json/index.vue'),
+    meta: {
+      title: 'MyTools-json',
+      icon: Braces,
     },
   },
   // 外部链接示例
