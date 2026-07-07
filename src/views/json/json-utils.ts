@@ -6,7 +6,7 @@ const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
 export const isValidIdentifier = (key: string): boolean => IDENT_RE.test(key)
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key)
@@ -269,4 +269,47 @@ export function formatBytes(count: number): string {
   if (count < 1024) return `${count} B`
   if (count < 1024 * 1024) return `${(count / 1024).toFixed(1)} KB`
   return `${(count / (1024 * 1024)).toFixed(1)} MB`
+}
+
+// ---------- 节点计数（树形视图的性能保护） ----------
+
+/** 统计 JSON 值的节点总数，超过 limit 提前终止并返回 limit + 1 */
+export function countJsonNodes(value: unknown, limit: number): number {
+  let count = 0
+  const walk = (v: unknown): boolean => {
+    count++
+    if (count > limit) return false
+    if (Array.isArray(v)) {
+      for (const item of v) if (!walk(item)) return false
+    } else if (isPlainObject(v)) {
+      for (const key of Object.keys(v)) if (!walk(v[key])) return false
+    }
+    return true
+  }
+  walk(value)
+  return count
+}
+
+// ---------- 格式化行数统计（树形视图行号用） ----------
+
+const lineCountCache = new WeakMap<object, number>()
+
+/** 统计值在 JSON.stringify(value, null, indent) 输出中占用的行数（与缩进宽度无关），容器结果带缓存 */
+export function countFormattedLines(value: unknown): number {
+  if (Array.isArray(value)) {
+    const cached = lineCountCache.get(value)
+    if (cached !== undefined) return cached
+    const total = value.length === 0 ? 1 : value.reduce<number>((sum, item) => sum + countFormattedLines(item), 2)
+    lineCountCache.set(value, total)
+    return total
+  }
+  if (isPlainObject(value)) {
+    const cached = lineCountCache.get(value)
+    if (cached !== undefined) return cached
+    const values = Object.values(value)
+    const total = values.length === 0 ? 1 : values.reduce<number>((sum, item) => sum + countFormattedLines(item), 2)
+    lineCountCache.set(value, total)
+    return total
+  }
+  return 1
 }

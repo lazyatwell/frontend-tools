@@ -75,12 +75,40 @@
               <input v-model="sortKeysEnabled" type="checkbox" class="checkbox-input" />
               <span class="checkbox-text">{{ t('tools.json.sortKeys') }}</span>
             </label>
+            <template v-if="showTree">
+              <button class="action-btn" @click="expandAll">{{ t('tools.json.expandAll') }}</button>
+              <button class="action-btn" @click="collapseAll">{{ t('tools.json.collapseAll') }}</button>
+            </template>
             <button class="action-btn primary" :disabled="!output" @click="copyText(output)">
               {{ copied ? t('tools.json.copied') : t('tools.json.copy') }}
             </button>
           </div>
-          <!-- highlightJson 已做 HTML 转义，v-html 安全 -->
-          <pre v-if="highlightedOutput" class="code-output" v-html="highlightedOutput"></pre>
+          <!-- 树形视图：对象/数组可折叠，节点过多时退回纯文本；行号对应格式化文本的真实行号 -->
+          <div v-if="showTree" class="code-output tree" :style="{ '--jt-gutter': treeGutter }">
+            <JsonTreeNode
+              :key="treeVersion"
+              :value="displayValue"
+              :depth="0"
+              :line="1"
+              :comma="false"
+              :fold-signal="foldSignal"
+            />
+          </div>
+          <!-- 带行号的文本输出；highlightJson 已做 HTML 转义，v-html 安全 -->
+          <div v-else-if="outputHtmlLines" class="code-output lined" :style="{ '--ln-width': outputGutter }">
+            <div v-for="(line, index) in outputHtmlLines" :key="index" class="cl-row">
+              <span class="cl-num">{{ index + 1 }}</span>
+              <span class="cl-text" v-html="line"></span>
+            </div>
+          </div>
+          <div v-else-if="outputTextLines" class="code-output lined" :style="{ '--ln-width': outputGutter }">
+            <div v-for="(line, index) in outputTextLines" :key="index" class="cl-row">
+              <span class="cl-num">{{ index + 1 }}</span>
+              <span class="cl-text">{{ line }}</span>
+            </div>
+          </div>
+          <!-- 行数过多时退回整块文本（无行号） -->
+          <pre v-else-if="highlightedOutput" class="code-output" v-html="highlightedOutput"></pre>
           <pre v-else-if="output" class="code-output">{{ output }}</pre>
           <div v-else class="output-placeholder">{{ t('tools.json.emptyHint') }}</div>
         </div>
@@ -99,7 +127,13 @@
               {{ copied ? t('tools.json.copied') : t('tools.json.copy') }}
             </button>
           </div>
-          <pre v-if="tsOutput" class="code-output">{{ tsOutput }}</pre>
+          <div v-if="tsLines" class="code-output lined" :style="{ '--ln-width': tsGutter }">
+            <div v-for="(line, index) in tsLines" :key="index" class="cl-row">
+              <span class="cl-num">{{ index + 1 }}</span>
+              <span class="cl-text">{{ line }}</span>
+            </div>
+          </div>
+          <pre v-else-if="tsOutput" class="code-output">{{ tsOutput }}</pre>
           <div v-else class="output-placeholder">{{ t('tools.json.emptyHint') }}</div>
         </div>
       </div>
@@ -175,11 +209,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { refDebounced } from '@vueuse/core'
+import JsonTreeNode from './JsonTreeNode.vue'
 import {
   byteSize,
+  countFormattedLines,
+  countJsonNodes,
   diffJson,
   formatBytes,
   highlightJson,
@@ -209,6 +246,10 @@ const DIFF_LABEL_KEYS: Record<DiffKind, string> = {
 
 // 超过该长度的输出跳过语法高亮，避免大文档卡顿
 const HIGHLIGHT_LIMIT = 150000
+// 超过该节点数时树形视图退回纯文本，避免渲染过多组件
+const TREE_NODE_LIMIT = 5000
+// 超过该行数时不渲染行号（退回整块文本），避免生成过多 DOM 节点
+const LINE_NUMBER_LIMIT = 10000
 // 差异条目最多渲染条数
 const MAX_RENDERED_DIFF = 300
 const DEBOUNCE_MS = 200
@@ -240,17 +281,63 @@ const outputMode = ref<'pretty' | 'minified'>('pretty')
 const indent = ref<'2' | '4' | 'tab'>('2')
 const sortKeysEnabled = ref(false)
 
+// 展示用的值（树形视图与文本输出共用，键排序在这里统一处理）
+const displayValue = computed<unknown>(() => {
+  const result = parseResult.value
+  if (!result?.ok) return undefined
+  return sortKeysEnabled.value ? sortKeysDeep(result.value) : result.value
+})
+
 const output = computed(() => {
   const result = parseResult.value
   if (!result?.ok) return ''
-  const value = sortKeysEnabled.value ? sortKeysDeep(result.value) : result.value
-  if (outputMode.value === 'minified') return JSON.stringify(value)
-  return JSON.stringify(value, null, indent.value === 'tab' ? '\t' : Number(indent.value))
+  if (outputMode.value === 'minified') return JSON.stringify(displayValue.value)
+  return JSON.stringify(displayValue.value, null, indent.value === 'tab' ? '\t' : Number(indent.value))
 })
 
 const highlightedOutput = computed(() =>
   output.value && output.value.length <= HIGHLIGHT_LIMIT ? highlightJson(output.value) : ''
 )
+
+// ---------- 带行号的文本输出 ----------
+
+// 行号列宽度（ch 单位，随总行数的位数变化）
+const gutterWidth = (lineCount: number) => `${Math.max(String(lineCount).length, 2)}ch`
+
+const outputTextLines = computed<string[] | null>(() => {
+  if (!output.value) return null
+  const lines = output.value.split('\n')
+  return lines.length <= LINE_NUMBER_LIMIT ? lines : null
+})
+
+const outputHtmlLines = computed<string[] | null>(() =>
+  outputTextLines.value && highlightedOutput.value ? highlightedOutput.value.split('\n') : null
+)
+
+const outputGutter = computed(() => gutterWidth(outputTextLines.value?.length ?? 0))
+
+// ---------- 树形视图（可折叠） ----------
+
+const nodeCount = computed(() => {
+  const result = parseResult.value
+  return result?.ok ? countJsonNodes(result.value, TREE_NODE_LIMIT) : 0
+})
+
+const showTree = computed(
+  () => outputMode.value === 'pretty' && !!parseResult.value?.ok && nodeCount.value <= TREE_NODE_LIMIT
+)
+
+// 输入变化时重建树，重置各节点的折叠状态
+const treeVersion = ref(0)
+watch(parseResult, () => treeVersion.value++)
+
+// 全部展开/折叠通过递增信号广播给所有节点
+const foldSignal = ref({ n: 0, expand: true })
+const expandAll = () => (foldSignal.value = { n: foldSignal.value.n + 1, expand: true })
+const collapseAll = () => (foldSignal.value = { n: foldSignal.value.n + 1, expand: false })
+
+// 树形视图的行号列宽度（行号对应格式化文本的真实行号，折叠时出现间隙）
+const treeGutter = computed(() => (showTree.value ? gutterWidth(countFormattedLines(displayValue.value)) : '2ch'))
 
 // ---------- JSON -> TypeScript ----------
 
@@ -261,6 +348,14 @@ const tsOutput = computed(() => {
   if (!result?.ok) return ''
   return jsonToTs(result.value, rootName.value.trim() || 'Root')
 })
+
+const tsLines = computed<string[] | null>(() => {
+  if (!tsOutput.value) return null
+  const lines = tsOutput.value.replace(/\n$/, '').split('\n')
+  return lines.length <= LINE_NUMBER_LIMIT ? lines : null
+})
+
+const tsGutter = computed(() => gutterWidth(tsLines.value?.length ?? 0))
 
 // ---------- Diff 对比 ----------
 
@@ -687,6 +782,45 @@ const loadDiffSample = () => {
   .code-output {
     min-height: 320px;
   }
+}
+
+/* 树形视图容器：行内布局由 JsonTreeNode 控制，不需要 pre 的空白语义；
+   左侧多留出行号列宽度（JsonTreeNode 的 .jt-num 绝对定位到这一列） */
+.code-output.tree {
+  position: relative;
+  white-space: normal;
+  padding-left: calc(12px + var(--jt-gutter, 2ch) + 10px);
+}
+
+/* 带行号的文本输出 */
+.code-output.lined {
+  white-space: normal;
+}
+
+.cl-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 3px;
+}
+
+.cl-row:hover {
+  background: var(--color-background-mute);
+}
+
+.cl-num {
+  flex-shrink: 0;
+  width: var(--ln-width, 2ch);
+  margin-right: 12px;
+  text-align: right;
+  opacity: 0.4;
+  user-select: none;
+}
+
+.cl-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .output-placeholder {
